@@ -1,0 +1,15 @@
+# Environnement virtuel
+.venv/
+venv/
+
+# Fichiers temporaires Python
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Fichiers sensibles
+.env
+
+# Fichiers système
+.DS_Store
