@@ -1,7 +1,10 @@
 
 import streamlit as st
+import html
+
 from llm import generate_response, get_available_models
 from config import APP_TITLE, APP_DESCRIPTION, DEFAULT_MODEL
+
 
 # =====================================
 # CONFIGURATION
@@ -14,6 +17,18 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+
+# =====================================
+# INITIALISATION
+# =====================================
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+if "selected_model" not in st.session_state:
+    st.session_state.selected_model = DEFAULT_MODEL
+
+
 # =====================================
 # DESIGN CSS
 # =====================================
@@ -22,10 +37,34 @@ st.markdown("""
 <style>
 
 /* Page générale */
-#MainMenu, footer, header {
+#MainMenu,
+footer {
     visibility: hidden;
 }
 
+/* IMPORTANT : garder l'en-tête visible */
+header {
+    visibility: visible !important;
+    display: block !important;
+    background: transparent !important;
+}
+
+[data-testid="stHeader"] {
+    visibility: visible !important;
+    display: block !important;
+    background: transparent !important;
+}
+
+/* Bouton d'ouverture de la barre latérale */
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="stExpandSidebarButton"] {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+}
+
+/* Application */
 .stApp {
     background: #ffffff;
     color: #202123;
@@ -33,10 +72,16 @@ st.markdown("""
 
 /* Barre latérale */
 [data-testid="stSidebar"] {
-    background: #f5f5f5;
+    background-color: #f5f5f5 !important;
     border-right: 1px solid #e5e5e5;
+    min-width: 260px;
 }
 
+[data-testid="stSidebar"] > div:first-child {
+    background-color: #f5f5f5;
+}
+
+/* Titre Ada */
 .sidebar-title {
     font-size: 27px;
     font-weight: 700;
@@ -118,40 +163,32 @@ st.markdown("""
 
 
 # =====================================
-# INITIALISATION
-# =====================================
-
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-
-
-# =====================================
 # FONCTION D'AFFICHAGE DES MESSAGES
 # =====================================
 
 def afficher_message(role, content):
 
+    safe_content = html.escape(str(content)).replace("\n", "<br>")
+
     if role == "user":
 
-        # Question utilisateur à droite
         espace, colonne = st.columns([1, 3])
 
         with colonne:
             with st.chat_message("user", avatar="🧑"):
                 st.markdown(
-                    f'<div class="user-bubble">{content}</div>',
+                    f'<div class="user-bubble">{safe_content}</div>',
                     unsafe_allow_html=True
                 )
 
     else:
 
-        # Réponse d'Ada à gauche
         colonne, espace = st.columns([3, 1])
 
         with colonne:
             with st.chat_message("assistant", avatar="🤖"):
                 st.markdown(
-                    f'<div class="assistant-bubble">{content}</div>',
+                    f'<div class="assistant-bubble">{safe_content}</div>',
                     unsafe_allow_html=True
                 )
 
@@ -167,12 +204,14 @@ with st.sidebar:
         unsafe_allow_html=True
     )
 
-    if st.button("＋ Nouveau chat", use_container_width=True):
+    # Nouveau chat
+    if st.button("＋ Nouveau", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
 
     st.divider()
 
+    # Historique
     st.markdown("### Historique")
 
     if not st.session_state.messages:
@@ -184,27 +223,37 @@ with st.sidebar:
         for message in st.session_state.messages:
 
             if message["role"] == "user":
-                st.write("💬 " + message["content"][:35])
+
+                titre = message["content"][:35]
+
+                if len(message["content"]) > 35:
+                    titre += "..."
+
+                st.caption("💬 " + titre)
 
     st.divider()
 
+    # Paramètres
     st.markdown("### ⚙️ Paramètres")
 
     models = get_available_models()
 
     if models:
 
-        default_index = (
-            models.index(DEFAULT_MODEL)
-            if DEFAULT_MODEL in models
-            else 0
-        )
+        if st.session_state.selected_model not in models:
+            st.session_state.selected_model = (
+                DEFAULT_MODEL
+                if DEFAULT_MODEL in models
+                else models[0]
+            )
 
         selected_model = st.selectbox(
             "Choisir un modèle",
             models,
-            index=default_index
+            index=models.index(st.session_state.selected_model)
         )
+
+        st.session_state.selected_model = selected_model
 
     else:
 
@@ -263,10 +312,7 @@ if prompt:
         "content": prompt
     })
 
-    # Afficher la question à droite
-    afficher_message("user", prompt)
-
-    # Générer la réponse d'Ada
+    # Générer la réponse
     with st.spinner("Ada réfléchit..."):
 
         try:
@@ -274,7 +320,7 @@ if prompt:
             response = generate_response(
                 prompt,
                 history=st.session_state.messages[:-1],
-                model=selected_model
+                model=st.session_state.selected_model
             )
 
             # Enregistrer la réponse
@@ -283,11 +329,11 @@ if prompt:
                 "content": response
             })
 
-            # Afficher la réponse à gauche
-            afficher_message("assistant", response)
-
         except Exception as error:
 
             st.error(
                 f"Une erreur est survenue : {error}"
             )
+
+    # Réafficher la conversation
+    st.rerun()
